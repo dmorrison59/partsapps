@@ -63,9 +63,9 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <header><h1>GM Oil Lookup</h1><span class="msg" id="net"></span></header>
 <main>
   <button class="btn pri" id="scanBtn">Scan VIN barcode</button>
-  <div id="cam"><video id="vid" playsinline muted></video><div class="guide"></div><button class="btn sec close" id="stopBtn">Close</button></div>
+  <div id="cam"><video id="vid" playsinline muted></video><div class="guide"></div><button class="btn sec close" id="stopBtn">Close</button><button class="btn sec" id="torchBtn" style="position:absolute;top:8px;left:8px;display:none">Light</button></div>
   <form class="row" id="vinForm"><input id="vinIn" maxlength="18" placeholder="Or type 17-digit VIN" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn sec">Look up</button></form>
-  <label class="btn sec" style="display:flex;align-items:center;justify-content:center;margin-top:10px;width:100%">Photo of today's schedule<input type="file" id="photoIn" accept="image/*" capture="environment" hidden></label>
+  <label class="btn sec" style="display:flex;align-items:center;justify-content:center;margin-top:10px;width:100%">Photo of VIN or schedule<input type="file" id="photoIn" accept="image/*" capture="environment" hidden></label>
   <p class="msg" id="status">Scan the door-jamb or windshield barcode. Data Matrix and Code 39 both work.</p>
 
   <div id="result"></div>
@@ -277,12 +277,16 @@ function vinsFromText(text){
 }
 $('photoIn').onchange=async e=>{
   const f=e.target.files?.[0];e.target.value='';if(!f)return;
-  setStatus('Reading the schedule… (first time takes ~20 s to load the reader)');
+  setStatus('Looking for a barcode in the photo…');
+  const bc=await barcodeFromImage(f);
+  if(bc.length){$('vinIn').value=bc[0];lookup(bc[0]);return}
+  setStatus('Reading the text… (first time takes ~20 s to load the reader)');
   try{
     if(!window.Tesseract)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
     const {data}=await Tesseract.recognize(f,'eng',{logger:m=>{if(m.status==='recognizing text')setStatus('Reading the schedule… '+Math.round(m.progress*100)+'%')}});
     const {out,bad}=vinsFromText(data.text);
     const gm=out.map(g=>g.filter(v=>GM.test(v))).filter(g=>g.length),other=out.length-gm.length;
+    if(!gm.length&&out.length===1){$('vinIn').value=out[0][0];lookup(out[0][0]);return} // single non-GM VIN photo: still look it up
     if(!gm.length){setStatus(`No GM VINs found (${other} other-brand VIN${other===1?'':'s'}). Try a straighter, closer photo.`,true);return}
     await lookupMany(gm);
     setStatus(`Found ${gm.length} GM VIN${gm.length===1?'':'s'}, skipped ${other} other brand${other===1?'':'s'}.`+(bad.length?` ${bad.length} line${bad.length===1?'':'s'} couldn’t be read cleanly, so type those in.`:''),!!bad.length);
@@ -298,20 +302,47 @@ async function startScan(){
     stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080},advanced:[{focusMode:'continuous'}]}});
   }catch(e){stopScan();setStatus('Camera blocked. Allow camera access for this site, or type the VIN.',true);return}
   const v=$('vid');v.srcObject=stream;await v.play().catch(()=>{});
-  const done=txt=>{const vin=cleanVin(txt);if(vin.length===17&&checkOk(vin)){navigator.vibrate?.(80);stopScan();$('vinIn').value=vin;lookup(vin);return true}return false};
-  if('BarcodeDetector' in window){
-    const det=new BarcodeDetector({formats:['code_39','code_128','data_matrix','qr_code','pdf417']});
-    const tick=async()=>{if(!stream)return;try{const r=await det.detect(v);for(const b of r)if(done(b.rawValue))return}catch{}timer=setTimeout(tick,150)};tick();
+  const track=stream.getVideoTracks()[0];
+  $('torchBtn').style.display=track?.getCapabilities?.().torch?'':'none';
+  let lastSeen='';
+  const done=txt=>{
+    const vin=cleanVin(txt);
+    if(vin.length===17&&checkOk(vin)){navigator.vibrate?.(80);stopScan();$('vinIn').value=vin;lookup(vin);return true}
+    if(txt&&txt!==lastSeen){lastSeen=txt;setStatus('Read “'+String(txt).slice(0,30)+'”, which isn’t a valid VIN. Keep aiming at the VIN barcode.',true)}
+    return false};
+  const det=await makeDetector();
+  if(det){
+    const tick=async()=>{if(!stream)return;try{const r=await det.detect(v);for(const b of r)if(done(b.rawValue))return}catch{}timer=setTimeout(tick,120)};tick();
   }else{
     try{
-      if(!window.ZXing)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
-      const hints=new Map();hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.DATA_MATRIX,ZXing.BarcodeFormat.QR_CODE]);hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
-      zx=new ZXing.BrowserMultiFormatReader(hints);
+      await loadZX();
+      zx=new ZXing.BrowserMultiFormatReader(zxHints());
       zx.decodeFromStream(stream,v,(res)=>{if(res)done(res.getText())});
-    }catch(e){setStatus('Scanner library didn’t load. Type the VIN instead.',true)}
+    }catch(e){setStatus('Scanner didn’t load. Use Photo of VIN instead.',true)}
   }
 }
-function stopScan(){clearTimeout(timer);try{zx?.reset()}catch{}zx=null;stream?.getTracks().forEach(t=>t.stop());stream=null;$('cam').style.display='none'}
+const WANT=['code_39','code_128','data_matrix','qr_code','pdf417'];
+async function makeDetector(){ // only ask for formats this phone supports, otherwise Chrome refuses the whole thing
+  if(!('BarcodeDetector' in window))return null;
+  try{const sup=await BarcodeDetector.getSupportedFormats();const f=WANT.filter(x=>sup.includes(x));
+    return f.includes('code_39')||f.includes('data_matrix')?new BarcodeDetector({formats:f}):null}catch{return null}
+}
+async function loadZX(){if(!window.ZXing)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+function zxHints(){const h=new Map();h.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.DATA_MATRIX,ZXing.BarcodeFormat.QR_CODE]);h.set(ZXing.DecodeHintType.TRY_HARDER,true);return h}
+async function barcodeFromImage(file){ // full-resolution still photo reads far better than live video
+  const vins=[];
+  try{const det=await makeDetector();
+    if(det){const bmp=await createImageBitmap(file);for(const b of await det.detect(bmp)){const v=cleanVin(b.rawValue);if(v.length===17&&checkOk(v))vins.push(v)}}
+  }catch{}
+  if(vins.length)return vins;
+  try{await loadZX();const url=URL.createObjectURL(file);const img=new Image();img.src=url;await img.decode();
+    const r=await new ZXing.BrowserMultiFormatReader(zxHints()).decodeFromImageElement(img);URL.revokeObjectURL(url);
+    const v=cleanVin(r.getText());if(v.length===17&&checkOk(v))vins.push(v)}catch{}
+  return vins;
+}
+$('torchBtn').onclick=async()=>{const t=stream?.getVideoTracks()[0];if(!t)return;const on=$('torchBtn').dataset.on!=='1';
+  try{await t.applyConstraints({advanced:[{torch:on}]});$('torchBtn').dataset.on=on?'1':'0';$('torchBtn').textContent=on?'Light off':'Light'}catch{}};
+function stopScan(){clearTimeout(timer);try{zx?.reset()}catch{}zx=null;stream?.getTracks().forEach(t=>t.stop());stream=null;$('cam').style.display='none';$('torchBtn').dataset.on='0';$('torchBtn').textContent='Light'}
 $('scanBtn').onclick=startScan;$('stopBtn').onclick=()=>{stopScan();setStatus('Scan cancelled.')};
 
 renderSpecs();renderHist();
