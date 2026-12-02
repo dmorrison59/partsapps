@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f1a2b">
+<title>GM Oil Lookup</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: parts counter, fast, no fluff
+   IDEA: a parts tag / service sticker
+   PICTURE: the result card is the picture
+   COLOUR+TYPE: GM-ish deep blue, white, safety yellow accent; Barlow Condensed
+   LAYOUT: one column, scan button big at top, result, then my-specs table */
+:root{--bg:#0f1a2b;--card:#17263d;--ink:#eef3fa;--mut:#9fb0c8;--acc:#ffc629;--line:#2a3d5c;--bad:#ff7a6b;--ok:#6fdc8c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
+h1,h2,.big{font-family:"Barlow Condensed",Barlow,sans-serif;letter-spacing:.2px}
+header{padding:16px 16px 8px;display:flex;justify-content:space-between;align-items:center}
+h1{margin:0;font-size:28px}
+main{max-width:640px;margin:0 auto;padding:0 16px 40px}
+button,input,select{font:inherit;font-size:16px}
+.btn{min-height:48px;border:0;border-radius:10px;padding:0 18px;font-weight:600;cursor:pointer}
+.pri{background:var(--acc);color:#111;width:100%;font-size:20px;min-height:60px;font-family:"Barlow Condensed";font-weight:700}
+.sec{background:var(--line);color:var(--ink)}
+.row{display:flex;gap:8px;margin-top:10px}
+.row input{flex:1;min-height:48px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px;text-transform:uppercase;letter-spacing:1px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+#cam{display:none;position:relative;margin-top:12px;border-radius:12px;overflow:hidden;background:#000}
+#cam video{width:100%;display:block;max-height:50vh;object-fit:cover}
+#cam .guide{position:absolute;left:6%;right:6%;top:42%;height:16%;border:3px solid var(--acc);border-radius:8px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
+#cam .close{position:absolute;top:8px;right:8px}
+.msg{color:var(--mut);font-size:14px;margin:8px 2px}
+.err{color:var(--bad)}
+.card{background:var(--card);border-radius:14px;padding:16px;margin-top:16px;border:1px solid var(--line)}
+.veh{font-size:22px;font-family:"Barlow Condensed";font-weight:700;margin:0}
+.vin{font-family:ui-monospace,monospace;color:var(--mut);font-size:14px;overflow-wrap:anywhere}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag{background:var(--line);border-radius:6px;padding:2px 8px;font-size:14px}
+.tag b{color:var(--acc)}
+.spec{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.spec div{background:var(--bg);border-radius:10px;padding:10px}
+.spec small{display:block;color:var(--mut);font-size:13px}
+.spec .big{font-size:clamp(22px,7vw,32px);font-weight:700;color:var(--acc);line-height:1.1;white-space:nowrap}
+.note{font-size:14px;color:var(--mut);margin-top:10px}
+.warn{color:var(--acc)}
+h2{font-size:22px;margin:28px 0 6px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{color:var(--mut);font-weight:600;font-size:13px}
+td.e{width:40px}
+.lnk{background:none;border:0;color:var(--acc);cursor:pointer;min-height:44px;padding:0 6px}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;width:min(92vw,420px)}
+dialog label{display:block;font-size:14px;color:var(--mut);margin-top:10px}
+dialog input,dialog textarea{width:100%;min-height:44px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:8px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+.hist button{display:block;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--ink);padding:10px 2px;cursor:pointer}
+.hist small{color:var(--mut)}
+</style>
+</head>
+<body>
+<header><h1>GM Oil Lookup</h1><span class="msg" id="net"></span></header>
+<main>
+  <button class="btn pri" id="scanBtn">Scan VIN barcode</button>
+  <div id="cam"><video id="vid" playsinline muted></video><div class="guide"></div><button class="btn sec close" id="stopBtn">Close</button></div>
+  <form class="row" id="vinForm"><input id="vinIn" maxlength="18" placeholder="Or type 17-digit VIN" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn sec">Look up</button></form>
+  <label class="btn sec" style="display:flex;align-items:center;justify-content:center;margin-top:10px;width:100%">Photo of today's schedule<input type="file" id="photoIn" accept="image/*" capture="environment" hidden></label>
+  <p class="msg" id="status">Scan the door-jamb or windshield barcode. Data Matrix and Code 39 both work.</p>
+
+  <div id="result"></div>
+
+  <h2>Recent</h2>
+  <div class="hist" id="hist"><p class="msg">No scans yet.</p></div>
+
+  <h2>My oil specs</h2>
+  <p class="msg">Matched by engine RPO. Seeded from public sources, so check each one against the EPC once and tap Edit to fix it. Your changes save on this phone.</p>
+  <table><thead><tr><th>RPO</th><th>Engine</th><th>Filter</th><th>Oil</th><th>Qt</th><th></th></tr></thead><tbody id="specBody"></tbody></table>
+  <div class="row"><button class="btn sec" id="addBtn">+ Add engine</button><button class="btn sec" id="expBtn">Copy backup</button><button class="btn sec" id="impBtn">Restore</button></div>
+</main>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm">
+  <h2 style="margin-top:0" id="dlgT">Edit engine</h2>
+  <label>RPO (e.g. L84)<input id="fRpo" required></label>
+  <label>Engine description<input id="fDesc"></label>
+  <label>Oil filter<input id="fFil"></label>
+  <label>Oil spec<input id="fOil" placeholder="0W-20 dexos1"></label>
+  <label>Capacity (qt, with filter)<input id="fQt" inputmode="decimal"></label>
+  <label>Note<input id="fNote"></label>
+  <div class="row"><button class="btn pri" value="save" style="min-height:48px">Save</button><button class="btn sec" value="cancel" formnovalidate>Cancel</button></div>
+  <div class="row"><button class="btn sec" value="del" formnovalidate id="delBtn" style="color:var(--bad)">Delete</button></div>
+</form></dialog>
+
+<dialog id="ioDlg"><form method="dialog">
+  <h2 style="margin-top:0" id="ioT">Backup</h2>
+  <textarea id="ioTxt" rows="8" style="font-family:monospace;font-size:13px"></textarea>
+  <div class="row"><button class="btn pri" value="ok" style="min-height:48px" id="ioOk">Done</button><button class="btn sec" value="cancel">Cancel</button></div>
+</form></dialog>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+
+// Seed data: from public sources (gm-trucks.com oil guide, retailer fitment). VERIFY in EPC.
+const SEED=[
+ {rpo:'L84',desc:'5.3L V8 (Gen V, DFM)',fil:'PF63',oil:'0W-20 dexos1',qt:'8.0'},
+ {rpo:'L83',desc:'5.3L V8 (Gen V)',fil:'PF63',oil:'0W-20 dexos1',qt:'8.0'},
+ {rpo:'L82',desc:'5.3L V8 (Gen V, AFM)',fil:'PF63',oil:'0W-20 dexos1',qt:'8.0'},
+ {rpo:'L87',desc:'6.2L V8 (DFM)',fil:'PF63',oil:'0W-20 dexos1',qt:'8.0'},
+ {rpo:'L86',desc:'6.2L V8',fil:'PF63',oil:'0W-20 dexos1',qt:'8.0'},
+ {rpo:'LV3',desc:'4.3L V6',fil:'PF63',oil:'5W-30 dexos1',qt:'6.0'},
+ {rpo:'L3B',desc:'2.7L Turbo I4',fil:'PF66',oil:'5W-30 dexos1',qt:'6.0'},
+ {rpo:'LM2',desc:'3.0L Duramax I6',fil:'PF66',oil:'0W-20 dexosD',qt:'7.0'},
+ {rpo:'LZ0',desc:'3.0L Duramax I6',fil:'PF66',oil:'0W-20 dexosD',qt:'7.0'},
+ {rpo:'L5P',desc:'6.6L Duramax V8',fil:'PF26',oil:'15W-40 CK-4',qt:'10.0'},
+ {rpo:'LT4',desc:'6.2L SC V8 (Escalade-V)',fil:'PF63',oil:'0W-40 dexosR',qt:'8.0'},
+ {rpo:'LFY',desc:'3.6L V6 (Traverse/Acadia/Enclave)',fil:'PF63',oil:'5W-30 dexos1',qt:'6.0'},
+ {rpo:'LGX',desc:'3.6L V6',fil:'PF63',oil:'5W-30 dexos1',qt:'6.0'},
+ {rpo:'LCV',desc:'2.5L I4 (Colorado/Canyon)',fil:'PF64',oil:'5W-20 dexos1',qt:'5.0'},
+ {rpo:'LSY',desc:'2.0L Turbo I4 (Blazer, XT4)',fil:'PF66',oil:'0W-20 dexos1',qt:'5.3'},
+ {rpo:'LUV',desc:'1.4L Turbo I4 (Cruze, Trax, Encore, Sonic)',fil:'PF2257G black Hengst cap / PF2263G brown UFI cap',oil:'5W-30 dexos1',qt:'4.2',note:'Two filter housings, so check the cap color'},
+ {rpo:'LUW',desc:'1.8L I4 (Cruze, Sonic)',fil:'PF2257G black Hengst cap / PF2263G brown UFI cap',oil:'5W-30 dexos1',qt:'4.2',note:'Two filter housings, so check the cap color'},
+ {rpo:'LWE',desc:'1.8L I4 flex (Cruze, Sonic, Trax)',fil:'PF2257G black Hengst cap / PF2263G brown UFI cap',oil:'5W-30 dexos1',qt:'',note:'Two filter housings, so check the cap color'},
+ {rpo:'L3T',desc:'1.3L Turbo I3 (Trailblazer, Encore GX)',fil:'PF66',oil:'0W-20 dexos1',qt:''},
+ {rpo:'LKO',desc:'2.5L Turbo I4 (2024+ Traverse/Acadia/Enclave)',fil:'',oil:'',qt:'5.5'},
+ {rpo:'L8T',desc:'6.6L Gas V8 (HD)',fil:'',oil:'5W-30 dexos1',qt:''}
+];
+let specs=store.get('gmoil.specs',null)||SEED.map(s=>({...s,seed:true}));
+for(const s of SEED)if(!specs.some(x=>x.rpo===s.rpo))specs.push({...s,seed:true}); // pick up newly added seed engines
+let hist=store.get('gmoil.hist',[]);
+const saveSpecs=()=>store.set('gmoil.specs',specs);
+
+// ---- VIN helpers ----
+const MAP={A:1,B:2,C:3,D:4,E:5,F:6,G:7,H:8,J:1,K:2,L:3,M:4,N:5,P:7,R:9,S:2,T:3,U:4,V:5,W:6,X:7,Y:8,Z:9};
+const W=[8,7,6,5,4,3,2,10,0,9,8,7,6,5,4,3,2];
+function cleanVin(raw){
+  let v=String(raw).toUpperCase().replace(/[^A-Z0-9]/g,'');
+  const m=v.match(/[A-HJ-NPR-Z0-9]{17}/g); // pull a 17-char VIN out of longer barcode text
+  if(v.length===18&&v[0]==='I')v=v.slice(1); // Code 39 import prefix
+  else if(v.length!==17&&m)v=m[m.length-1];
+  return v;
+}
+function checkOk(v){
+  if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(v))return false;
+  let s=0;for(let i=0;i<17;i++){const c=v[i];s+=(/\d/.test(c)?+c:MAP[c])*W[i]}
+  const r=s%11;return v[8]===(r===10?'X':String(r));
+}
+const YR='ABCDEFGHJKLMNPRSTVWXY123456789';
+function yearGuess(v){const i=YR.indexOf(v[9]);if(i<0)return '';let y=1980+i;if(/[A-Z]/.test(v[6]))y+=30;return y}
+
+// ---- Lookup ----
+const toVeh=(vin,d)=>({vin,year:d.ModelYear||yearGuess(vin),make:d.Make||'',model:d.Model||'',trim:d.Trim||d.Series||'',
+    disp:d.DisplacementL?(+d.DisplacementL).toFixed(1)+'L':'',cyl:d.EngineCylinders||'',
+    rpo:(String(d.EngineModel||'').match(/\b[L][A-Z0-9]{2}\b/)||[])[0]||'',engTxt:d.EngineModel||'',fuel:d.FuelTypePrimary||'',d8:vin[7]});
+function addHist(veh){
+  hist=[{vin:veh.vin,label:[veh.year,veh.make,veh.model,veh.disp].filter(Boolean).join(' '),t:Date.now()},...hist.filter(h=>h.vin!==veh.vin)].slice(0,30);
+  store.set('gmoil.hist',hist);renderHist();
+}
+async function lookup(raw){
+  const vin=cleanVin(raw);
+  if(vin.length!==17){setStatus('That doesn’t look like a 17-character VIN: '+raw,true);return}
+  if(!checkOk(vin))setStatus('Check digit doesn’t match. Rescan if the result looks wrong.',true);
+  else setStatus('Decoding '+vin+'…');
+  let d={};
+  try{
+    const r=await fetch('https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVinValues/'+vin+'?format=json');
+    d=(await r.json()).Results?.[0]||{};
+    if(checkOk(vin))setStatus('Decoded.');
+  }catch(e){setStatus('No signal for the VIN decoder. Showing VIN digits only.',true)}
+  const veh=toVeh(vin,d);addHist(veh);shown=[veh];renderAll();
+}
+async function lookupMany(groups){ // groups: [[vin],[candA,candB],...]
+  const all=groups.flat();
+  setStatus('Decoding '+groups.length+' VINs…');
+  let rows=[];
+  try{
+    const r=await fetch('https://vpic.nhtsa.dot.gov/api/vehicles/DecodeVINValuesBatch/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'format=json&data='+encodeURIComponent(all.join(';'))});
+    rows=(await r.json()).Results||[];
+  }catch(e){setStatus('No signal for the VIN decoder. Showing VIN digits only.',true)}
+  const row=v=>rows.find(x=>x.VIN===v)||{};
+  const clean=v=>String(row(v).ErrorCode||'').split(',')[0].trim()==='0';
+  shown=groups.map(g=>{
+    const good=g.filter(clean),pick=good[0]||g[0];
+    const veh=toVeh(pick,row(pick));if(g.length>1&&good.length!==1)veh.unsure=true;return veh;
+  });
+  shown.forEach(addHist);renderAll();
+}
+function findSpec(veh){
+  if(veh.rpo){const s=specs.find(x=>x.rpo.toUpperCase()===veh.rpo.toUpperCase());if(s)return{s,how:'rpo'}}
+  return{s:null};
+}
+let shown=[];
+function renderAll(){$('result').innerHTML=shown.map(cardHtml).join('')}
+$('result').onclick=e=>{
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const veh=shown[+b.dataset.k];const {s}=findSpec(veh);
+  if(b.dataset.act==='cpy'&&s){const t=`${veh.year} ${veh.make} ${veh.model} ${veh.rpo}: ${s.fil}, ${s.qt} qt ${s.oil}`;
+    navigator.clipboard?.writeText(t).then(()=>{b.textContent='Copied'}).catch(()=>{})}
+  else if(b.dataset.act==='ed'&&s)openEdit(specs.indexOf(s));
+  else if(b.dataset.act==='add')openEdit(-1,{rpo:veh.rpo,desc:[veh.disp,veh.cyl&&veh.cyl+'cyl',veh.model].filter(Boolean).join(' ')});
+};
+function cardHtml(veh,k){
+  const {s}=findSpec(veh);
+  const tags=[['VIN 8th',veh.d8],['RPO',veh.rpo||'?'],['Eng',[veh.disp,veh.cyl&&veh.cyl+'cyl'].filter(Boolean).join(' ')],['Fuel',veh.fuel]].filter(t=>t[1]);
+  let body;
+  if(s){
+    const long=(s.fil||'').length>9;
+    body=`<div class="spec"><div><small>Filter</small><span class="big" ${long?'style="font-size:18px;white-space:normal"':''}>${esc(s.fil||'—')}</span></div>
+      <div><small>Oil</small><span class="big" style="font-size:clamp(18px,5vw,24px);white-space:normal">${esc(s.oil||'—')}</span></div>
+      <div><small>Qty</small><span class="big">${esc(s.qt?s.qt+' qt':'—')}</span></div></div>
+      <p class="note">${esc(s.desc)}${s.note?' · '+esc(s.note):''}${s.seed?' · <span class="warn">seed data, not yet checked in EPC</span>':''}</p>
+      <div class="row"><button class="btn sec" data-act="cpy" data-k="${k}">Copy</button><button class="btn sec" data-act="ed" data-k="${k}">Edit</button></div>`;
+  }else{
+    body=`<p class="note warn">No spec saved for ${esc(veh.rpo||'this engine')} yet.${veh.rpo?'':' The decoder didn’t return an RPO'+(veh.engTxt?' (it said “'+esc(veh.engTxt)+'”)':'')+', so check the RPO label in the glovebox.'}</p>
+      <div class="row"><button class="btn sec" data-act="add" data-k="${k}">Add ${esc(veh.rpo||'engine')}</button></div>`;
+  }
+  return `<div class="card"><p class="veh">${esc([veh.year,veh.make,veh.model].filter(Boolean).join(' ')||'Unknown vehicle')}</p>
+    ${veh.trim?`<div class="msg" style="margin:0">${esc(veh.trim)}</div>`:''}<div class="vin">${esc(veh.vin)}</div>${veh.unsure?'<div class="note warn" style="margin:2px 0">Photo was blurry here, so check this VIN against the sheet.</div>':''}
+    <div class="tags">${tags.map(t=>`<span class="tag">${esc(t[0])} <b>${esc(t[1])}</b></span>`).join('')}</div>${body}</div>`;
+}
+function setStatus(t,bad){$('status').textContent=t;$('status').className='msg'+(bad?' err':'')}
+
+// ---- Specs table / editor ----
+function renderSpecs(){
+  $('specBody').innerHTML=[...specs].sort((a,b)=>a.rpo.localeCompare(b.rpo)).map(s=>`<tr><td><b>${esc(s.rpo)}</b></td><td>${esc(s.desc)}${s.seed?' <span class="warn">*</span>':''}</td><td>${esc(s.fil||'—')}</td><td>${esc(s.oil||'—')}</td><td>${esc(s.qt||'—')}</td><td class="e"><button class="lnk" data-i="${specs.indexOf(s)}">Edit</button></td></tr>`).join('');
+}
+$('specBody').onclick=e=>{const b=e.target.closest('[data-i]');if(b)openEdit(+b.dataset.i)};
+let editIdx=-1,editVeh=null;
+function openEdit(i,pre,veh){
+  editIdx=i;editVeh=veh||null;const s=i>=0?specs[i]:{rpo:'',desc:'',fil:'',oil:'',qt:'',note:'',...pre};
+  $('dlgT').textContent=i>=0?'Edit '+s.rpo:'Add engine';
+  $('fRpo').value=s.rpo;$('fDesc').value=s.desc||'';$('fFil').value=s.fil||'';$('fOil').value=s.oil||'';$('fQt').value=s.qt||'';$('fNote').value=s.note||'';
+  $('delBtn').style.display=i>=0?'':'none';$('dlg').showModal();
+}
+$('dlg').addEventListener('close',()=>{
+  const v=$('dlg').returnValue;
+  if(v==='save'){
+    const s={rpo:$('fRpo').value.trim().toUpperCase(),desc:$('fDesc').value.trim(),fil:$('fFil').value.trim(),oil:$('fOil').value.trim(),qt:$('fQt').value.trim(),note:$('fNote').value.trim()};
+    if(!s.rpo)return;
+    const dup=specs.findIndex(x=>x.rpo===s.rpo);
+    if(editIdx>=0)specs[editIdx]=s;else if(dup>=0)specs[dup]=s;else specs.push(s);
+  }else if(v==='del'&&editIdx>=0)specs.splice(editIdx,1);
+  else return;
+  saveSpecs();renderSpecs();renderAll();
+});
+$('addBtn').onclick=()=>openEdit(-1);
+$('expBtn').onclick=()=>{$('ioT').textContent='Backup — copy this somewhere safe';$('ioTxt').value=JSON.stringify(specs);$('ioOk').value='ok';$('ioDlg').showModal();$('ioTxt').select()};
+$('impBtn').onclick=()=>{$('ioT').textContent='Restore — paste a backup';$('ioTxt').value='';$('ioOk').value='imp';$('ioDlg').showModal()};
+$('ioDlg').addEventListener('close',()=>{if($('ioDlg').returnValue!=='imp')return;
+  try{const a=JSON.parse($('ioTxt').value);if(Array.isArray(a)&&a.every(x=>x&&x.rpo)){specs=a.map(x=>({rpo:String(x.rpo),desc:String(x.desc||''),fil:String(x.fil||''),oil:String(x.oil||''),qt:String(x.qt||''),note:String(x.note||''),seed:!!x.seed}));saveSpecs();renderSpecs();setStatus('Restored '+specs.length+' engines.')}else throw 0}
+  catch{setStatus('That backup text didn’t read correctly.',true)}});
+
+function renderHist(){
+  $('hist').innerHTML=hist.length?hist.map(h=>`<button data-v="${esc(h.vin)}">${esc(h.label||h.vin)}<br><small>${esc(h.vin)} · ${new Date(h.t).toLocaleString([], {month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small></button>`).join(''):'<p class="msg">No scans yet.</p>';
+}
+$('hist').onclick=e=>{const b=e.target.closest('[data-v]');if(b)lookup(b.dataset.v)};
+$('vinForm').onsubmit=e=>{e.preventDefault();lookup($('vinIn').value)};
+
+// ---- Schedule photo (OCR) ----
+const SWAP={'0':'DQ','D':'0','8':'B','B':'8','5':'S','S':'5','2':'Z','Z':'2','6':'G','G':'6','1':'7LT','7':'1T','T':'71','L':'1','U':'V','V':'UY','Y':'V','4':'A','A':'4','3':'8','9':'G'};
+const GM=/^(1G|2G|3G|KL|LRB|LSG|W04|5GA|5GT|6G)/;
+function fixVin(t){
+  t=t.replace(/I/g,'1').replace(/[OQ]/g,'0');
+  for(let i=0;i+17<=t.length;i++){const c=t.slice(i,i+17);if(checkOk(c))return[c]}
+  const hits=new Set();
+  for(let i=0;i+17<=t.length;i++){const c=t.slice(i,i+17);
+    for(let p=0;p<17;p++)for(const r of SWAP[c[p]]||''){const v=c.slice(0,p)+r+c.slice(p+1);if(checkOk(v))hits.add(v)}}
+  return hits.size&&hits.size<=4?[...hits]:null; // several candidates = let the decoder pick
+}
+function vinsFromText(text){
+  const toks=String(text).toUpperCase().replace(/[^A-Z0-9\s]/g,'').match(/[A-Z0-9]{16,19}/g)||[];
+  const out=[],bad=[];
+  for(const t of toks){const g=fixVin(t);if(g){if(!out.some(x=>g.some(v=>x.includes(v))))out.push(g)}else if(/\d{3}/.test(t))bad.push(t)}
+  return{out,bad}; // out = array of candidate groups
+}
+$('photoIn').onchange=async e=>{
+  const f=e.target.files?.[0];e.target.value='';if(!f)return;
+  setStatus('Reading the schedule… (first time takes ~20 s to load the reader)');
+  try{
+    if(!window.Tesseract)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+    const {data}=await Tesseract.recognize(f,'eng',{logger:m=>{if(m.status==='recognizing text')setStatus('Reading the schedule… '+Math.round(m.progress*100)+'%')}});
+    const {out,bad}=vinsFromText(data.text);
+    const gm=out.map(g=>g.filter(v=>GM.test(v))).filter(g=>g.length),other=out.length-gm.length;
+    if(!gm.length){setStatus(`No GM VINs found (${other} other-brand VIN${other===1?'':'s'}). Try a straighter, closer photo.`,true);return}
+    await lookupMany(gm);
+    setStatus(`Found ${gm.length} GM VIN${gm.length===1?'':'s'}, skipped ${other} other brand${other===1?'':'s'}.`+(bad.length?` ${bad.length} line${bad.length===1?'':'s'} couldn’t be read cleanly, so type those in.`:''),!!bad.length);
+  }catch(err){setStatus('Couldn’t read the photo. Check your signal and try again.',true)}
+};
+
+// ---- Scanner ----
+let stream=null,timer=null,zx=null;
+async function startScan(){
+  if(!navigator.mediaDevices?.getUserMedia){setStatus('This browser can’t open the camera. Type the VIN instead.',true);return}
+  $('cam').style.display='block';setStatus('Point at the VIN barcode…');
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080},advanced:[{focusMode:'continuous'}]}});
+  }catch(e){stopScan();setStatus('Camera blocked. Allow camera access for this site, or type the VIN.',true);return}
+  const v=$('vid');v.srcObject=stream;await v.play().catch(()=>{});
+  const done=txt=>{const vin=cleanVin(txt);if(vin.length===17&&checkOk(vin)){navigator.vibrate?.(80);stopScan();$('vinIn').value=vin;lookup(vin);return true}return false};
+  if('BarcodeDetector' in window){
+    const det=new BarcodeDetector({formats:['code_39','code_128','data_matrix','qr_code','pdf417']});
+    const tick=async()=>{if(!stream)return;try{const r=await det.detect(v);for(const b of r)if(done(b.rawValue))return}catch{}timer=setTimeout(tick,150)};tick();
+  }else{
+    try{
+      if(!window.ZXing)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
+      const hints=new Map();hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.CODE_39,ZXing.BarcodeFormat.CODE_128,ZXing.BarcodeFormat.DATA_MATRIX,ZXing.BarcodeFormat.QR_CODE]);hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
+      zx=new ZXing.BrowserMultiFormatReader(hints);
+      zx.decodeFromStream(stream,v,(res)=>{if(res)done(res.getText())});
+    }catch(e){setStatus('Scanner library didn’t load. Type the VIN instead.',true)}
+  }
+}
+function stopScan(){clearTimeout(timer);try{zx?.reset()}catch{}zx=null;stream?.getTracks().forEach(t=>t.stop());stream=null;$('cam').style.display='none'}
+$('scanBtn').onclick=startScan;$('stopBtn').onclick=()=>{stopScan();setStatus('Scan cancelled.')};
+
+renderSpecs();renderHist();
+}
+</script>
+</body>
+</html>
