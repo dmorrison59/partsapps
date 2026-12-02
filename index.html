@@ -125,7 +125,8 @@ const SEED=[
  {rpo:'LWE',desc:'1.8L I4 flex (Cruze, Sonic, Trax)',fil:'PF2257G black Hengst cap / PF2263G brown UFI cap',oil:'5W-30 dexos1',qt:'',note:'Two filter housings, so check the cap color'},
  {rpo:'L3T',desc:'1.3L Turbo I3 (Trailblazer, Encore GX)',fil:'PF66',oil:'0W-20 dexos1',qt:''},
  {rpo:'LKO',desc:'2.5L Turbo I4 (2024+ Traverse/Acadia/Enclave)',fil:'',oil:'',qt:'5.5'},
- {rpo:'L8T',desc:'6.6L Gas V8 (HD)',fil:'',oil:'5W-30 dexos1',qt:''}
+ {rpo:'L8T',desc:'6.6L Gas V8 (HD)',fil:'',oil:'5W-30 dexos1',qt:''},
+ {rpo:'LTG',desc:'2.0L Turbo I4 (Regal, Malibu, Equinox, ATS etc.)',fil:'',oil:'',qt:''}
 ];
 let specs=store.get('gmoil.specs',null)||SEED.map(s=>({...s,seed:true}));
 for(const s of SEED)if(!specs.some(x=>x.rpo===s.rpo))specs.push({...s,seed:true}); // pick up newly added seed engines
@@ -151,7 +152,13 @@ const YR='ABCDEFGHJKLMNPRSTVWXY123456789';
 function yearGuess(v){const i=YR.indexOf(v[9]);if(i<0)return '';let y=1980+i;if(/[A-Z]/.test(v[6]))y+=30;return y}
 
 // ---- Lookup ----
-const toVeh=(vin,d)=>({vin,year:d.ModelYear||yearGuess(vin),make:d.Make||'',model:d.Model||'',trim:d.Trim||d.Series||'',
+// Older GMs: the decoder often leaves out the RPO. Remember which RPO goes with
+// make + model + year + VIN 8th digit (seeded with ones we've confirmed; you add more from the glovebox label).
+const ENG8_SEED={'BUICK|REGAL|2014|X':'LTG','BUICK|REGAL|2015|X':'LTG','BUICK|REGAL|2016|X':'LTG','BUICK|REGAL|2017|X':'LTG'};
+let eng8={...ENG8_SEED,...store.get('gmoil.eng8',{})};
+const eng8Key=v=>[v.make,v.model,v.year,v.d8].map(x=>String(x).toUpperCase().trim()).join('|');
+function toVeh(vin,d){const v=rawVeh(vin,d);if(!v.rpo&&eng8[eng8Key(v)]){v.rpo=eng8[eng8Key(v)];v.rpoFrom8=true}return v}
+const rawVeh=(vin,d)=>({vin,year:d.ModelYear||yearGuess(vin),make:d.Make||'',model:d.Model||'',trim:d.Trim||d.Series||'',
     disp:d.DisplacementL?(+d.DisplacementL).toFixed(1)+'L':'',cyl:d.EngineCylinders||'',
     rpo:(String(d.EngineModel||'').match(/\b[L][A-Z0-9]{2}\b/)||[])[0]||'',engTxt:d.EngineModel||'',fuel:d.FuelTypePrimary||'',d8:vin[7]});
 function addHist(veh){
@@ -199,11 +206,15 @@ $('result').onclick=e=>{
   if(b.dataset.act==='cpy'&&s){const t=`${veh.year} ${veh.make} ${veh.model} ${veh.rpo}: ${s.fil}, ${s.qt} qt ${s.oil}`;
     navigator.clipboard?.writeText(t).then(()=>{b.textContent='Copied'}).catch(()=>{})}
   else if(b.dataset.act==='ed'&&s)openEdit(specs.indexOf(s));
+  else if(b.dataset.act==='rpo'){const r=($('result').querySelector(`[data-rpo="${b.dataset.k}"]`).value||'').trim().toUpperCase();
+    if(!/^[A-Z0-9]{3}$/.test(r)){setStatus('RPO codes are 3 characters, like LTG.',true);return}
+    eng8[eng8Key(veh)]=r;const mine=store.get('gmoil.eng8',{});mine[eng8Key(veh)]=r;store.set('gmoil.eng8',mine);
+    veh.rpo=r;veh.rpoFrom8=true;renderAll();setStatus(`Saved: ${veh.year} ${veh.model} with 8th digit ${veh.d8} is ${r}.`)}
   else if(b.dataset.act==='add')openEdit(-1,{rpo:veh.rpo,desc:[veh.disp,veh.cyl&&veh.cyl+'cyl',veh.model].filter(Boolean).join(' ')});
 };
 function cardHtml(veh,k){
   const {s}=findSpec(veh);
-  const tags=[['VIN 8th',veh.d8],['RPO',veh.rpo||'?'],['Eng',[veh.disp,veh.cyl&&veh.cyl+'cyl'].filter(Boolean).join(' ')],['Fuel',veh.fuel]].filter(t=>t[1]);
+  const tags=[['VIN 8th',veh.d8],['RPO',veh.rpo?(veh.rpo+(veh.rpoFrom8?' (by 8th digit)':'')):'?'],['Eng',[veh.disp,veh.cyl&&veh.cyl+'cyl'].filter(Boolean).join(' ')],['Fuel',veh.fuel]].filter(t=>t[1]);
   let body;
   if(s){
     const long=(s.fil||'').length>9;
@@ -214,6 +225,7 @@ function cardHtml(veh,k){
       <div class="row"><button class="btn sec" data-act="cpy" data-k="${k}">Copy</button><button class="btn sec" data-act="ed" data-k="${k}">Edit</button></div>`;
   }else{
     body=`<p class="note warn">No spec saved for ${esc(veh.rpo||'this engine')} yet.${veh.rpo?'':' The decoder didn’t return an RPO'+(veh.engTxt?' (it said “'+esc(veh.engTxt)+'”)':'')+', so check the RPO label in the glovebox.'}</p>
+      ${veh.rpo?'':`<div class="row"><input data-rpo="${k}" maxlength="3" placeholder="RPO, e.g. LTG" autocapitalize="characters" autocomplete="off" style="flex:1"><button class="btn sec" data-act="rpo" data-k="${k}">Save RPO</button></div>`}
       <div class="row"><button class="btn sec" data-act="add" data-k="${k}">Add ${esc(veh.rpo||'engine')}</button></div>`;
   }
   return `<div class="card"><p class="veh">${esc([veh.year,veh.make,veh.model].filter(Boolean).join(' ')||'Unknown vehicle')}</p>
@@ -275,6 +287,16 @@ function vinsFromText(text){
   for(const t of toks){const g=fixVin(t);if(g){if(!out.some(x=>g.some(v=>x.includes(v))))out.push(g)}else if(/\d{3}/.test(t))bad.push(t)}
   return{out,bad}; // out = array of candidate groups
 }
+async function uprightCanvas(file,turn){
+  let bmp;
+  try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}catch{bmp=await createImageBitmap(file)}
+  const k=Math.min(1,2400/Math.max(bmp.width,bmp.height)); // big enough for print, small enough to be quick
+  const w=Math.round(bmp.width*k),h=Math.round(bmp.height*k),side=turn%180!==0;
+  const c=document.createElement('canvas');c.width=side?h:w;c.height=side?w:h;
+  const x=c.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(turn*Math.PI/180);
+  x.filter='grayscale(1) contrast(1.4)';x.drawImage(bmp,-w/2,-h/2,w,h);bmp.close?.();
+  return c;
+}
 $('photoIn').onchange=async e=>{
   const f=e.target.files?.[0];e.target.value='';if(!f)return;
   setStatus('Looking for a barcode in the photo…');
@@ -283,8 +305,16 @@ $('photoIn').onchange=async e=>{
   setStatus('Reading the text… (first time takes ~20 s to load the reader)');
   try{
     if(!window.Tesseract)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)});
-    const {data}=await Tesseract.recognize(f,'eng',{logger:m=>{if(m.status==='recognizing text')setStatus('Reading the schedule… '+Math.round(m.progress*100)+'%')}});
-    const {out,bad}=vinsFromText(data.text);
+    // Phone photos are stored sideways with a "rotate me" tag that the text reader ignores,
+    // so draw the photo upright first, then try the other turns if no VIN turns up.
+    let out=[],bad=[];
+    for(const turn of [0,90,270,180]){
+      const img=await uprightCanvas(f,turn);
+      const label=turn?' (turning the photo)':'';
+      const {data}=await Tesseract.recognize(img,'eng',{logger:m=>{if(m.status==='recognizing text')setStatus('Reading the text'+label+'… '+Math.round(m.progress*100)+'%')}});
+      ({out,bad}=vinsFromText(data.text));
+      if(out.length)break;
+    }
     const gm=out.map(g=>g.filter(v=>GM.test(v))).filter(g=>g.length),other=out.length-gm.length;
     if(!gm.length&&out.length===1){$('vinIn').value=out[0][0];lookup(out[0][0]);return} // single non-GM VIN photo: still look it up
     if(!gm.length){setStatus(`No GM VINs found (${other} other-brand VIN${other===1?'':'s'}). Try a straighter, closer photo.`,true);return}
