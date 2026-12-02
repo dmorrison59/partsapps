@@ -30,7 +30,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 #cam{display:none;position:relative;margin-top:12px;border-radius:12px;overflow:hidden;background:#000}
 #cam video{width:100%;display:block;max-height:50vh;object-fit:cover}
 #cam .guide{position:absolute;left:6%;right:6%;top:42%;height:16%;border:3px solid var(--acc);border-radius:8px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
-#cam.text .guide{top:40%;height:20%;left:4%;right:4%}
+#cam.text .guide{top:44%;height:12%;left:4%;right:4%}
 #cam .close{position:absolute;top:8px;right:8px}
 .msg{color:var(--mut);font-size:14px;margin:8px 2px}
 .err{color:var(--bad)}
@@ -273,14 +273,24 @@ $('hist').onclick=e=>{const b=e.target.closest('[data-v]');if(b)lookup(b.dataset
 $('vinForm').onsubmit=e=>{e.preventDefault();lookup($('vinIn').value)};
 
 // ---- Schedule photo (OCR) ----
-const SWAP={'0':'DQ','D':'0','8':'B','B':'8','5':'S','S':'5','2':'Z','Z':'2','6':'G','G':'6C','C':'G0','1':'7LT','7':'1T','T':'71','L':'1','U':'V','V':'UY','Y':'V','4':'A','A':'4','3':'8','9':'G'};
+const SWAP={'0':'DQ','D':'0','8':'B','B':'8','5':'S','S':'5','2':'Z','Z':'2','6':'G','G':'6C','C':'G0','1':'7LT','7':'1T','T':'71','L':'1','U':'V','V':'UY','Y':'V','4':'A','A':'4','E':'3B','3':'8','9':'G'};
 const GM=/^(1G|2G|3G|KL|LRB|LSG|W04|5GA|5GT|6G)/;
+const DIG={B:'8',S:'5',O:'0',Q:'0',D:'0',I:'1',L:'1',T:'7',Z:'2',G:'6',A:'4',J:'1'};
+function gmShape(c){ // GM layout: 1G/2G/3G/KL.. start, check digit 9th, last 6 all numbers
+  let a=[...c];
+  if(/[123]/.test(a[0])&&a[1]==='C')a[1]='G';
+  if(a[1]==='G'&&!/\d/.test(a[0]))a[0]=({B:'3',S:'3',E:'3',Z:'2',I:'1',L:'1',T:'1',J:'1'})[a[0]]||a[0];
+  if(a[8]!=='X'&&DIG[a[8]])a[8]=DIG[a[8]];
+  if(/^[123]G|^KL/.test(a.join('')))for(let i=11;i<17;i++)if(DIG[a[i]])a[i]=DIG[a[i]];
+  return a.join('');
+}
 function fixVin(t){
   t=t.replace(/I/g,'1').replace(/[OQ]/g,'0');
   for(let i=0;i+17<=t.length;i++){const c=t.slice(i,i+17);if(checkOk(c))return[c]}
+  for(let i=0;i+17<=t.length;i++){const c=gmShape(t.slice(i,i+17));if(checkOk(c))return[c]}
   const hits=new Set();
   for(let i=0;i+17<=t.length;i++){const c=t.slice(i,i+17);
-    for(let p=0;p<17;p++)for(const r of SWAP[c[p]]||''){const v=c.slice(0,p)+r+c.slice(p+1);if(checkOk(v))hits.add(v)}}
+    for(const s of new Set([c,gmShape(c)]))for(let p=0;p<17;p++)for(const r of SWAP[s[p]]||''){const v=s.slice(0,p)+r+s.slice(p+1);if(checkOk(v))hits.add(v)}}
   return hits.size&&hits.size<=4?[...hits]:null; // several candidates = let the decoder pick
 }
 function vinsFromText(text){
@@ -375,8 +385,10 @@ async function startText(){
     let txt='';try{txt=(await w.recognize(c)).data.text}catch{}
     if(run!==txtRun||!stream)return;
     const raw=txt.toUpperCase().replace(/[^A-Z0-9]/g,'');
-    const exact=raw.replace(/I/g,'1').replace(/[OQ]/g,'0').match(/[A-Z0-9]{17}/g)?.find(checkOk);
-    const g=exact?[exact]:(raw.length>=16?fixVin(raw):null);
+    const r1=raw.replace(/I/g,'1').replace(/[OQ]/g,'0');let exact='';
+    for(let i=0;i+17<=r1.length&&!exact;i++)if(checkOk(r1.slice(i,i+17)))exact=r1.slice(i,i+17); // VIN can sit between a name and a phone number
+    let g=exact?[exact]:(raw.length>=16?fixVin(raw):null);
+    if(g&&!exact){g=g.filter(v=>GM.test(v));if(!g.length)g=null} // corrected reads only count if they come out as a GM VIN
     const key=g?g.join(','):'';
     // a clean read is taken at once; one we had to correct must turn up twice in the last 6 reads
     seen.push(key);if(seen.length>6)seen.shift();
