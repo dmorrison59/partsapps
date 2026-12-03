@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#0f1a2b">
-<title>GM Oil Lookup</title>
+<title>Oil Lookup</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -61,7 +61,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 </style>
 </head>
 <body>
-<header><h1>GM Oil Lookup</h1><span class="msg" id="net"></span></header>
+<header><h1>Oil Lookup</h1><span class="msg" id="net"></span></header>
 <main>
   <button class="btn pri" id="txtBtn">Scan printed VIN</button>
   <button class="btn sec" id="scanBtn" style="width:100%;margin-top:10px">Scan VIN barcode</button>
@@ -83,7 +83,10 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 
 <dialog id="dlg"><form method="dialog" id="dlgForm">
   <h2 style="margin-top:0" id="dlgT">Edit engine</h2>
-  <label>RPO (e.g. L84)<input id="fRpo" required></label>
+  <label>GM RPO (e.g. L84), or leave blank for other makes<input id="fRpo"></label>
+  <div class="row" style="margin-top:0"><label style="flex:1">Make (non-GM)<select id="fMake"><option value="">—</option><option>KIA</option><option>NISSAN</option><option>VOLVO</option><option value="CHRYSLER">Chrysler/Dodge/Jeep/Ram</option></select></label><label style="width:30%">Size (L)<input id="fDisp" inputmode="decimal" placeholder="2.4"></label></div>
+  <div class="row" style="margin-top:0"><label style="flex:1">Years from<input id="fFrom" inputmode="numeric"></label><label style="flex:1">to<input id="fTo" inputmode="numeric"></label></div>
+  <label>Only these models (optional, comma list)<input id="fModels" placeholder="ALTIMA"></label>
   <label>Engine description<input id="fDesc"></label>
   <label>Oil filter<input id="fFil"></label>
   <label>Oil spec<input id="fOil" placeholder="0W-20 dexos1"></label>
@@ -128,10 +131,32 @@ const SEED=[
  {rpo:'L3T',desc:'1.3L Turbo I3 (Trailblazer, Encore GX)',fil:'PF66',oil:'0W-20 dexos1',qt:''},
  {rpo:'LKO',desc:'2.5L Turbo I4 (2024+ Traverse/Acadia/Enclave)',fil:'',oil:'',qt:'5.5'},
  {rpo:'L8T',desc:'6.6L Gas V8 (HD)',fil:'',oil:'5W-30 dexos1',qt:''},
- {rpo:'LTG',desc:'2.0L Turbo I4 (Regal, Malibu, Equinox, ATS etc.)',fil:'',oil:'',qt:''}
+ {rpo:'LTG',desc:'2.0L Turbo I4 (Regal, Malibu, Equinox, ATS etc.)',fil:'',oil:'',qt:''},
+ // Other makes: matched on make + engine size + year range (+ model words if given). Public sources, VERIFY in EPC.
+ {make:'KIA',disp:'1.6',from:2010,to:2019,desc:'1.6L I4 (Soul, Forte, Rio, Niro)',fil:'26300-35505',oil:'',qt:''},
+ {make:'KIA',disp:'2.0',from:2010,to:2019,desc:'2.0L I4 (Soul, Forte, Sportage, Optima)',fil:'26300-35505',oil:'',qt:''},
+ {make:'KIA',disp:'2.4',from:2010,to:2020,desc:'2.4L I4 (Optima, Sorento, Sportage)',fil:'26300-35505',oil:'',qt:''},
+ {make:'KIA',disp:'2.5',from:2021,to:2026,desc:'2.5L I4 (K5, Sorento)',fil:'26350-2S000',oil:'',qt:''},
+ {make:'KIA',disp:'3.3',from:2010,to:2018,desc:'3.3L V6 (Sorento, Sedona, Cadenza)',fil:'26320-3CAA0',oil:'',qt:''},
+ {make:'KIA',disp:'3.3',from:2019,to:2026,desc:'3.3L V6 (Sedona, Sorento, Cadenza)',fil:'26320-3CKB0',oil:'',qt:''},
+ {make:'KIA',disp:'3.8',from:2019,to:2026,desc:'3.8L V6 (Telluride, Carnival)',fil:'26320-3CKB0',oil:'',qt:''},
+ {make:'NISSAN',disp:'1.6',from:2007,to:2021,desc:'1.6L I4 (Versa, Kicks)',fil:'15208-65F0E',oil:'',qt:''},
+ {make:'NISSAN',disp:'1.8',from:2007,to:2019,desc:'1.8L I4 (Sentra, Versa)',fil:'15208-65F0E',oil:'',qt:''},
+ {make:'NISSAN',disp:'2.0',from:2007,to:2021,desc:'2.0L I4 (Sentra, Rogue Sport)',fil:'15208-65F0E',oil:'',qt:''},
+ {make:'NISSAN',disp:'2.5',from:2002,to:2018,desc:'2.5L I4 (Altima, Rogue, Frontier, Pathfinder)',fil:'15208-65F0E',oil:'',qt:''},
+ {make:'NISSAN',disp:'3.5',from:2002,to:2020,desc:'3.5L V6 (Altima, Maxima, Murano, Pathfinder)',fil:'15208-65F0E',oil:'',qt:''},
+ {make:'NISSAN',disp:'1.5',from:2022,to:2026,desc:'1.5L Turbo I3 (Rogue)',fil:'15208-65F1E',oil:'',qt:''},
+ {make:'NISSAN',disp:'2.0',models:'ALTIMA,QX50',from:2019,to:2026,desc:'2.0L VC-Turbo I4 (Altima)',fil:'15208-65F1E',oil:'',qt:''},
+ {make:'NISSAN',disp:'4.0',from:2005,to:2019,desc:'4.0L V6 (Frontier, Xterra)',fil:'15208-9E01A',oil:'',qt:''},
+ {make:'NISSAN',disp:'5.6',from:2004,to:2024,desc:'5.6L V8 (Titan, Armada)',fil:'15208-9E01A',oil:'',qt:''},
+ {make:'VOLVO',disp:'2.0',from:2015,to:2026,desc:'2.0L Drive-E I4 (T4/T5/T6/T8, B5/B6)',fil:'32140029',oil:'0W-20',qt:'5.9',note:'5.6 L on newer models; some 2015–17 XC60 list 5.9 L (about 6.2 qt)'},
+ {make:'CHRYSLER',disp:'3.6',from:2014,to:2026,desc:'3.6L Pentastar V6',fil:'68191349AC',oil:'',qt:''},
+ {make:'CHRYSLER',disp:'3.6',from:2011,to:2013,desc:'3.6L Pentastar V6',fil:'68079744AC',oil:'',qt:''},
+ {make:'CHRYSLER',disp:'5.7',from:2009,to:2026,desc:'5.7L Hemi V8',fil:'',oil:'',qt:'',note:'Sources disagree (5281090AB / 68507598AA), so check the EPC'}
 ];
+const specId=s=>s.rpo?String(s.rpo).toUpperCase():[s.make,s.disp,s.from,s.to,s.models].join('|');
 let specs=store.get('gmoil.specs',null)||SEED.map(s=>({...s,seed:true}));
-for(const s of SEED)if(!specs.some(x=>x.rpo===s.rpo))specs.push({...s,seed:true}); // pick up newly added seed engines
+for(const s of SEED)if(!specs.some(x=>specId(x)===specId(s)))specs.push({...s,seed:true}); // pick up newly added seed engines
 let hist=store.get('gmoil.hist',[]);
 const saveSpecs=()=>store.set('gmoil.specs',specs);
 
@@ -159,7 +184,7 @@ function yearGuess(v){const i=YR.indexOf(v[9]);if(i<0)return '';let y=1980+i;if(
 const ENG8_SEED={'BUICK|REGAL|2014|X':'LTG','BUICK|REGAL|2015|X':'LTG','BUICK|REGAL|2016|X':'LTG','BUICK|REGAL|2017|X':'LTG'};
 let eng8={...ENG8_SEED,...store.get('gmoil.eng8',{})};
 const eng8Key=v=>[v.make,v.model,v.year,v.d8].map(x=>String(x).toUpperCase().trim()).join('|');
-function toVeh(vin,d){const v=rawVeh(vin,d);if(!v.rpo&&eng8[eng8Key(v)]){v.rpo=eng8[eng8Key(v)];v.rpoFrom8=true}return v}
+function toVeh(vin,d){const v=rawVeh(vin,d);if(!isGM(v)){v.rpo='';return v}if(!v.rpo&&eng8[eng8Key(v)]){v.rpo=eng8[eng8Key(v)];v.rpoFrom8=true}return v}
 const rawVeh=(vin,d)=>({vin,year:d.ModelYear||yearGuess(vin),make:d.Make||'',model:d.Model||'',trim:d.Trim||d.Series||'',
     disp:d.DisplacementL?(+d.DisplacementL).toFixed(1)+'L':'',cyl:d.EngineCylinders||'',
     rpo:(String(d.EngineModel||'').match(/\b[L][A-Z0-9]{2}\b/)||[])[0]||'',engTxt:d.EngineModel||'',fuel:d.FuelTypePrimary||'',d8:vin[7]});
@@ -196,27 +221,44 @@ async function lookupMany(groups){ // groups: [[vin],[candA,candB],...]
   });
   shown.forEach(addHist);renderAll();
 }
+const GROUP={DODGE:'CHRYSLER',JEEP:'CHRYSLER',RAM:'CHRYSLER',CHRYSLER:'CHRYSLER',FIAT:'CHRYSLER'};
+const makeGroup=m=>{m=String(m||'').toUpperCase().trim();return GROUP[m]||m};
+const GMMAKES=['CHEVROLET','GMC','BUICK','CADILLAC'];
+const isGM=veh=>GMMAKES.includes(String(veh.make).toUpperCase());
+const makeLabel=m=>m==='CHRYSLER'?'Chrysler/Dodge/Jeep/Ram':m.charAt(0)+m.slice(1).toLowerCase();
 function findSpec(veh){
-  if(veh.rpo){const s=specs.find(x=>x.rpo.toUpperCase()===veh.rpo.toUpperCase());if(s)return{s,how:'rpo'}}
-  return{s:null};
+  if(veh.rpo){const s=specs.find(x=>x.rpo&&x.rpo.toUpperCase()===veh.rpo.toUpperCase());if(s)return{s,how:'rpo'}}
+  const mk=makeGroup(veh.make),d=parseFloat(veh.disp),y=+veh.year,mdl=String(veh.model).toUpperCase();
+  if(!mk||!d)return{s:null};
+  let best=null,score=-1;
+  for(const x of specs){
+    if(x.rpo||makeGroup(x.make)!==mk||Math.abs(parseFloat(x.disp)-d)>0.05)continue;
+    if(y&&((x.from&&y<+x.from)||(x.to&&y>+x.to)))continue;
+    const ms=String(x.models||'').toUpperCase().split(',').map(t=>t.trim()).filter(Boolean);
+    if(ms.length&&!ms.some(t=>mdl.includes(t)))continue;
+    const sc=(ms.length?2:0)+(x.from||x.to?1:0);if(sc>score){best=x;score=sc}
+  }
+  return best?{s:best,how:'size'}:{s:null};
 }
+const specName=s=>s.rpo||[makeLabel(makeGroup(s.make)),s.disp&&s.disp+'L',(s.from||s.to)&&`${s.from||''}–${s.to||''}`].filter(Boolean).join(' ');
 let shown=[];
 function renderAll(){$('result').innerHTML=shown.map(cardHtml).join('')}
 $('result').onclick=e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const veh=shown[+b.dataset.k];const {s}=findSpec(veh);
-  if(b.dataset.act==='cpy'&&s){const t=`${veh.year} ${veh.make} ${veh.model} ${veh.rpo}: ${s.fil}, ${s.qt} qt ${s.oil}`;
+  if(b.dataset.act==='cpy'&&s){const t=`${veh.year} ${veh.make} ${veh.model} ${veh.rpo||veh.disp}: ${s.fil}${s.qt?', '+s.qt+' qt':''} ${s.oil}`.trim();
     navigator.clipboard?.writeText(t).then(()=>{b.textContent='Copied'}).catch(()=>{})}
   else if(b.dataset.act==='ed'&&s)openEdit(specs.indexOf(s));
   else if(b.dataset.act==='rpo'){const r=($('result').querySelector(`[data-rpo="${b.dataset.k}"]`).value||'').trim().toUpperCase();
     if(!/^[A-Z0-9]{3}$/.test(r)){setStatus('RPO codes are 3 characters, like LTG.',true);return}
     eng8[eng8Key(veh)]=r;const mine=store.get('gmoil.eng8',{});mine[eng8Key(veh)]=r;store.set('gmoil.eng8',mine);
     veh.rpo=r;veh.rpoFrom8=true;renderAll();setStatus(`Saved: ${veh.year} ${veh.model} with 8th digit ${veh.d8} is ${r}.`)}
-  else if(b.dataset.act==='add')openEdit(-1,{rpo:veh.rpo,desc:[veh.disp,veh.cyl&&veh.cyl+'cyl',veh.model].filter(Boolean).join(' ')});
+  else if(b.dataset.act==='add')openEdit(-1,isGM(veh)?{rpo:veh.rpo,desc:[veh.disp,veh.cyl&&veh.cyl+'cyl',veh.model].filter(Boolean).join(' ')}
+      :{make:makeGroup(veh.make),disp:String(parseFloat(veh.disp)||''),from:veh.year,to:veh.year,desc:[veh.disp,veh.cyl&&veh.cyl+'cyl',veh.model].filter(Boolean).join(' ')});
 };
 function cardHtml(veh,k){
   const {s}=findSpec(veh);
-  const tags=[['VIN 8th',veh.d8],['RPO',veh.rpo?(veh.rpo+(veh.rpoFrom8?' (by 8th digit)':'')):'?'],['Eng',[veh.disp,veh.cyl&&veh.cyl+'cyl'].filter(Boolean).join(' ')],['Fuel',veh.fuel]].filter(t=>t[1]);
+  const tags=[['VIN 8th',veh.d8],['RPO',isGM(veh)?(veh.rpo?(veh.rpo+(veh.rpoFrom8?' (by 8th digit)':'')):'?'):''],['Eng',[veh.disp,veh.cyl&&veh.cyl+'cyl'].filter(Boolean).join(' ')],['Fuel',veh.fuel]].filter(t=>t[1]);
   let body;
   if(s){
     const long=(s.fil||'').length>9;
@@ -226,9 +268,12 @@ function cardHtml(veh,k){
       <p class="note">${esc(s.desc)}${s.note?' · '+esc(s.note):''}${s.seed?' · <span class="warn">seed data, not yet checked in EPC</span>':''}</p>
       <div class="row"><button class="btn sec" data-act="cpy" data-k="${k}">Copy</button><button class="btn sec" data-act="ed" data-k="${k}">Edit</button></div>`;
   }else{
-    body=`<p class="note warn">No spec saved for ${esc(veh.rpo||'this engine')} yet.${veh.rpo?'':' The decoder didn’t return an RPO'+(veh.engTxt?' (it said “'+esc(veh.engTxt)+'”)':'')+', so check the RPO label in the glovebox.'}</p>
+    const gm=isGM(veh);
+    body=gm?`<p class="note warn">No spec saved for ${esc(veh.rpo||'this engine')} yet.${veh.rpo?'':' The decoder didn’t return an RPO'+(veh.engTxt?' (it said “'+esc(veh.engTxt)+'”)':'')+', so check the RPO label in the glovebox.'}</p>
       ${veh.rpo?'':`<div class="row"><input data-rpo="${k}" maxlength="3" placeholder="RPO, e.g. LTG" autocapitalize="characters" autocomplete="off" style="flex:1"><button class="btn sec" data-act="rpo" data-k="${k}">Save RPO</button></div>`}
-      <div class="row"><button class="btn sec" data-act="add" data-k="${k}">Add ${esc(veh.rpo||'engine')}</button></div>`;
+      <div class="row"><button class="btn sec" data-act="add" data-k="${k}">Add ${esc(veh.rpo||'engine')}</button></div>`
+      :`<p class="note warn">No spec saved for a ${esc(veh.year)} ${esc(makeLabel(makeGroup(veh.make)))} ${esc(veh.disp||'(engine size unknown)')} yet.</p>
+      <div class="row"><button class="btn sec" data-act="add" data-k="${k}">Add this engine</button></div>`;
   }
   return `<div class="card"><p class="veh">${esc([veh.year,veh.make,veh.model].filter(Boolean).join(' ')||'Unknown vehicle')}</p>
     ${veh.trim?`<div class="msg" style="margin:0">${esc(veh.trim)}</div>`:''}<div class="vin">${esc(veh.vin)}</div>${veh.unsure?'<div class="note warn" style="margin:2px 0">Photo was blurry here, so check this VIN against the sheet.</div>':''}
@@ -238,22 +283,23 @@ function setStatus(t,bad){$('status').textContent=t;$('status').className='msg'+
 
 // ---- Specs table / editor ----
 function renderSpecs(){
-  $('specBody').innerHTML=[...specs].sort((a,b)=>a.rpo.localeCompare(b.rpo)).map(s=>`<tr><td><b>${esc(s.rpo)}</b></td><td>${esc(s.desc)}${s.seed?' <span class="warn">*</span>':''}</td><td>${esc(s.fil||'—')}</td><td>${esc(s.oil||'—')}</td><td>${esc(s.qt||'—')}</td><td class="e"><button class="lnk" data-i="${specs.indexOf(s)}">Edit</button></td></tr>`).join('');
+  $('specBody').innerHTML=[...specs].sort((a,b)=>(a.rpo?'0':'1').concat(specName(a)).localeCompare((b.rpo?'0':'1').concat(specName(b)))).map(s=>`<tr><td><b>${esc(specName(s))}</b></td><td>${esc(s.desc)}${s.seed?' <span class="warn">*</span>':''}</td><td>${esc(s.fil||'—')}</td><td>${esc(s.oil||'—')}</td><td>${esc(s.qt||'—')}</td><td class="e"><button class="lnk" data-i="${specs.indexOf(s)}">Edit</button></td></tr>`).join('');
 }
 $('specBody').onclick=e=>{const b=e.target.closest('[data-i]');if(b)openEdit(+b.dataset.i)};
 let editIdx=-1,editVeh=null;
 function openEdit(i,pre,veh){
   editIdx=i;editVeh=veh||null;const s=i>=0?specs[i]:{rpo:'',desc:'',fil:'',oil:'',qt:'',note:'',...pre};
-  $('dlgT').textContent=i>=0?'Edit '+s.rpo:'Add engine';
-  $('fRpo').value=s.rpo;$('fDesc').value=s.desc||'';$('fFil').value=s.fil||'';$('fOil').value=s.oil||'';$('fQt').value=s.qt||'';$('fNote').value=s.note||'';
+  $('dlgT').textContent=i>=0?'Edit '+specName(s):'Add engine';
+  $('fRpo').value=s.rpo||'';$('fMake').value=s.make?makeGroup(s.make):'';$('fDisp').value=s.disp||'';$('fFrom').value=s.from||'';$('fTo').value=s.to||'';$('fModels').value=s.models||'';$('fDesc').value=s.desc||'';$('fFil').value=s.fil||'';$('fOil').value=s.oil||'';$('fQt').value=s.qt||'';$('fNote').value=s.note||'';
   $('delBtn').style.display=i>=0?'':'none';$('dlg').showModal();
 }
 $('dlg').addEventListener('close',()=>{
   const v=$('dlg').returnValue;
   if(v==='save'){
     const s={rpo:$('fRpo').value.trim().toUpperCase(),desc:$('fDesc').value.trim(),fil:$('fFil').value.trim(),oil:$('fOil').value.trim(),qt:$('fQt').value.trim(),note:$('fNote').value.trim()};
-    if(!s.rpo)return;
-    const dup=specs.findIndex(x=>x.rpo===s.rpo);
+    if(!s.rpo){Object.assign(s,{make:$('fMake').value,disp:String(parseFloat($('fDisp').value)||''),from:$('fFrom').value.trim(),to:$('fTo').value.trim(),models:$('fModels').value.trim().toUpperCase()});
+      if(!s.make||!s.disp){setStatus('Enter a GM RPO, or a make and engine size.',true);return}}
+    const dup=specs.findIndex(x=>specId(x)===specId(s));
     if(editIdx>=0)specs[editIdx]=s;else if(dup>=0)specs[dup]=s;else specs.push(s);
   }else if(v==='del'&&editIdx>=0)specs.splice(editIdx,1);
   else return;
@@ -263,7 +309,7 @@ $('addBtn').onclick=()=>openEdit(-1);
 $('expBtn').onclick=()=>{$('ioT').textContent='Backup — copy this somewhere safe';$('ioTxt').value=JSON.stringify(specs);$('ioOk').value='ok';$('ioDlg').showModal();$('ioTxt').select()};
 $('impBtn').onclick=()=>{$('ioT').textContent='Restore — paste a backup';$('ioTxt').value='';$('ioOk').value='imp';$('ioDlg').showModal()};
 $('ioDlg').addEventListener('close',()=>{if($('ioDlg').returnValue!=='imp')return;
-  try{const a=JSON.parse($('ioTxt').value);if(Array.isArray(a)&&a.every(x=>x&&x.rpo)){specs=a.map(x=>({rpo:String(x.rpo),desc:String(x.desc||''),fil:String(x.fil||''),oil:String(x.oil||''),qt:String(x.qt||''),note:String(x.note||''),seed:!!x.seed}));saveSpecs();renderSpecs();setStatus('Restored '+specs.length+' engines.')}else throw 0}
+  try{const a=JSON.parse($('ioTxt').value);if(Array.isArray(a)&&a.every(x=>x&&(x.rpo||x.make))){specs=a.map(x=>({rpo:String(x.rpo||''),make:String(x.make||''),disp:String(x.disp||''),from:String(x.from||''),to:String(x.to||''),models:String(x.models||''),desc:String(x.desc||''),fil:String(x.fil||''),oil:String(x.oil||''),qt:String(x.qt||''),note:String(x.note||''),seed:!!x.seed}));saveSpecs();renderSpecs();setStatus('Restored '+specs.length+' engines.')}else throw 0}
   catch{setStatus('That backup text didn’t read correctly.',true)}});
 
 function renderHist(){
@@ -275,6 +321,8 @@ $('vinForm').onsubmit=e=>{e.preventDefault();lookup($('vinIn').value)};
 // ---- Schedule photo (OCR) ----
 const SWAP={'0':'DQ','D':'0','8':'B','B':'8','5':'S','S':'5','2':'Z','Z':'2','6':'G','G':'6C','C':'G0','1':'7LT','7':'1T','T':'71','L':'1','U':'V','V':'UY','Y':'V','4':'A','A':'4','E':'3B','3':'8','9':'G'};
 const GM=/^(1G|2G|3G|KL|LRB|LSG|W04|5GA|5GT|6G)/;
+// Brands this app covers: GM, Kia, Nissan, Volvo, Chrysler/Dodge/Jeep/Ram
+const MINE=/^(1G|2G|3G|KL|LRB|LSG|W04|5GA|5GT|6G|KN|5XY|5XX|3KP|JN|1N|3N|5N1|YV|7JR|7JD|LYV|1C|2C|3C|1J|1D|2D|3D|ZAC|ZFB)/;
 const DIG={B:'8',S:'5',O:'0',Q:'0',D:'0',I:'1',L:'1',T:'7',Z:'2',G:'6',A:'4',J:'1'};
 function gmShape(c){ // GM layout: 1G/2G/3G/KL.. start, check digit 9th, last 6 all numbers
   let a=[...c];
@@ -327,11 +375,11 @@ $('photoIn').onchange=async e=>{
       ({out,bad}=vinsFromText(data.text));
       if(out.length)break;
     }
-    const gm=out.map(g=>g.filter(v=>GM.test(v))).filter(g=>g.length),other=out.length-gm.length;
-    if(!gm.length&&out.length===1){$('vinIn').value=out[0][0];lookup(out[0][0]);return} // single non-GM VIN photo: still look it up
-    if(!gm.length){setStatus(`No GM VINs found (${other} other-brand VIN${other===1?'':'s'}). Try a straighter, closer photo.`,true);return}
+    const gm=out.map(g=>g.filter(v=>MINE.test(v))).filter(g=>g.length),other=out.length-gm.length;
+    if(!gm.length&&out.length===1){$('vinIn').value=out[0][0];lookup(out[0][0]);return} // single other-brand VIN photo: still look it up
+    if(!gm.length){setStatus(`No VINs for your brands found (${other} other-brand VIN${other===1?'':'s'}). Try a straighter, closer photo.`,true);return}
     await lookupMany(gm);
-    setStatus(`Found ${gm.length} GM VIN${gm.length===1?'':'s'}, skipped ${other} other brand${other===1?'':'s'}.`+(bad.length?` ${bad.length} line${bad.length===1?'':'s'} couldn’t be read cleanly, so type those in.`:''),!!bad.length);
+    setStatus(`Found ${gm.length} VIN${gm.length===1?'':'s'}, skipped ${other} other brand${other===1?'':'s'}.`+(bad.length?` ${bad.length} line${bad.length===1?'':'s'} couldn’t be read cleanly, so type those in.`:''),!!bad.length);
   }catch(err){setStatus('Couldn’t read the photo. Check your signal and try again.',true)}
 };
 
@@ -388,7 +436,7 @@ async function startText(){
     const r1=raw.replace(/I/g,'1').replace(/[OQ]/g,'0');let exact='';
     for(let i=0;i+17<=r1.length&&!exact;i++)if(checkOk(r1.slice(i,i+17)))exact=r1.slice(i,i+17); // VIN can sit between a name and a phone number
     let g=exact?[exact]:(raw.length>=16?fixVin(raw):null);
-    if(g&&!exact){g=g.filter(v=>GM.test(v));if(!g.length)g=null} // corrected reads only count if they come out as a GM VIN
+    if(g&&!exact){g=g.filter(v=>MINE.test(v));if(!g.length)g=null} // corrected reads only count if they come out as one of your brands' VINs
     const key=g?g.join(','):'';
     // a clean read is taken at once; one we had to correct must turn up twice in the last 6 reads
     seen.push(key);if(seen.length>6)seen.shift();
