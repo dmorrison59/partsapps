@@ -65,7 +65,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 <main>
   <button class="btn pri" id="txtBtn">Scan printed VIN</button>
   <button class="btn sec" id="scanBtn" style="width:100%;margin-top:10px">Scan VIN barcode</button>
-  <div id="cam"><video id="vid" playsinline muted></video><div class="guide"></div><button class="btn sec close" id="stopBtn">Close</button><canvas id="peek" style="display:none;position:absolute;left:8px;bottom:8px;max-width:70%;max-height:48px;border:2px solid var(--acc);background:#fff"></canvas><button class="btn sec" id="torchBtn" style="position:absolute;top:8px;left:8px;display:none">Light</button></div>
+  <div id="cam"><video id="vid" playsinline muted></video><div class="guide"></div><button class="btn sec close" id="stopBtn">Close</button><button class="btn sec" id="torchBtn" style="position:absolute;top:8px;left:8px;display:none">Light</button></div>
   <form class="row" id="vinForm"><input id="vinIn" maxlength="18" placeholder="Or type 17-digit VIN" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="btn sec">Look up</button></form>
   <label class="btn sec" style="display:flex;align-items:center;justify-content:center;margin-top:10px;width:100%">Photo of VIN or schedule<input type="file" id="photoIn" accept="image/*" capture="environment" hidden></label>
   <p class="msg" id="status">Scan printed VIN: line up one VIN in the yellow box on the RO or schedule. Barcode: door jamb or windshield.</p>
@@ -426,10 +426,9 @@ async function startText(){
   let w;try{w=await getWorker()}catch{stopScan();setStatus('Text reader didn’t load. Check your signal, or type the VIN.',true);return}
   if(run!==txtRun||!stream)return;
   setStatus('Line up the 17-character VIN inside the yellow box and hold still…');
-  const seen=[];const pk=$('peek');pk.style.display='block';
+  const seen=[];
   while(run===txtRun&&stream){
     const c=boxCrop(v);if(!c){await new Promise(r=>setTimeout(r,200));continue}
-    pk.width=c.width;pk.height=c.height;pk.getContext('2d').drawImage(c,0,0); // shows what the reader is looking at
     let txt='';try{txt=(await w.recognize(c)).data.text}catch{}
     if(run!==txtRun||!stream)return;
     const raw=txt.toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -488,7 +487,7 @@ async function barcodeFromImage(file){ // full-resolution still photo reads far 
 }
 $('torchBtn').onclick=async()=>{const t=stream?.getVideoTracks()[0];if(!t)return;const on=$('torchBtn').dataset.on!=='1';
   try{await t.applyConstraints({advanced:[{torch:on}]});$('torchBtn').dataset.on=on?'1':'0';$('torchBtn').textContent=on?'Light off':'Light'}catch{}};
-function stopScan(){txtRun++;$('peek').style.display='none';clearTimeout(timer);try{zx?.reset()}catch{}zx=null;stream?.getTracks().forEach(t=>t.stop());stream=null;$('cam').style.display='none';$('torchBtn').dataset.on='0';$('torchBtn').textContent='Light'}
+function stopScan(){txtRun++;clearTimeout(timer);try{zx?.reset()}catch{}zx=null;stream?.getTracks().forEach(t=>t.stop());stream=null;$('cam').style.display='none';$('torchBtn').dataset.on='0';$('torchBtn').textContent='Light'}
 $('scanBtn').onclick=startScan;$('stopBtn').onclick=()=>{stopScan();setStatus('Scan cancelled.')};
 
 renderSpecs();renderHist();
